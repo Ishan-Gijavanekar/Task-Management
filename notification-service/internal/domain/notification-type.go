@@ -52,7 +52,7 @@ func (t NotificationType) IsTaskUpdate() bool {
 	}
 }
 
-func (t NotificationType) IsSelfNotification() bool {
+func (t NotificationType) AllowSelfNotification() bool {
 	switch t {
 	case NotificationSystem,
 		NotificationTaskDueSoon,

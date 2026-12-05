@@ -10,11 +10,10 @@ import (
 	"syscall"
 
 	"github.com/Ishan-Gijavanekar/notification-service/internal/config"
-
 	"github.com/Ishan-Gijavanekar/notification-service/internal/database"
-
 	"github.com/Ishan-Gijavanekar/notification-service/internal/messaging"
-
+	"github.com/Ishan-Gijavanekar/notification-service/internal/repository"
+	"github.com/Ishan-Gijavanekar/notification-service/internal/service"
 	httptransport "github.com/Ishan-Gijavanekar/notification-service/internal/transport/http"
 )
 
@@ -93,6 +92,18 @@ func run(logger *slog.Logger) error {
 		"database", cfg.MongoDatabase,
 	)
 
+	notificationRepo := repository.NewMongoRepository(mongoClient.Database(cfg.MongoDatabase))
+	if err := notificationRepo.EnsureIndexes(startupCtx); err != nil {
+		return fmt.Errorf("Initiliaze notification repository: %w", err)
+	}
+	logger.Info("notification repository initialized", "database", cfg.MongoDatabase)
+
+	_, err = service.New(notificationRepo, notificationRepo)
+	if err != nil {
+		return fmt.Errorf("Initiliaze notification service: %w", err)
+	}
+	logger.Info("notification business service initialized")
+
 	//  Initialize NATS JetStream.
 	natsClient, err := messaging.Connect(
 		startupCtx,
@@ -135,9 +146,7 @@ func run(logger *slog.Logger) error {
 
 	// 7. Initialize health checks.
 	healthHandler := httptransport.NewHealthHandler(
-		func(ctx context.Context) error {
-			return database.Ping(ctx, mongoClient)
-		},
+		notificationRepo.Ping,
 		natsClient.Ping,
 		cfg.DependencyTimeout,
 	)

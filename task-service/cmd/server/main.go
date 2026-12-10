@@ -108,6 +108,7 @@ func main() {
 	app.Get("/metrics", observability.Metrics)
 	api := app.Group("/api/v1", jwt.Fiber())
 	httptransport.NewHandler(svc, adminService).Register(api)
+	httptransport.RegisterNotificationAccess(app.Group("/internal/v1"), service.NewNotificationAccess(repo), cfg.InternalServiceToken)
 	grpcServer := grpc.NewServer(grpc.ChainUnaryInterceptor(observability.Unary(logger, cfg.ConcurrencyLimit), jwt.Unary()))
 	taskv1.RegisterTaskServiceServer(grpcServer, grpctransport.NewHandler(svc))
 	taskv1.RegisterWorkspaceServiceServer(grpcServer, grpctransport.NewAdministrationHandler(adminService))

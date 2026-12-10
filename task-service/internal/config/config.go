@@ -11,6 +11,7 @@ import (
 type Config struct {
 	HTTPPort, GRPCPort, MongoURI, MongoDatabase, JWTIssuer, JWTActiveKeyID string
 	NATSURL, NATSStream                                                    string
+	InternalServiceToken                                                   string
 	JWTKeys                                                                map[string]string
 	ShutdownTimeout, DependencyTimeout                                     time.Duration
 	OutboxPollInterval, OutboxPublishTimeout, OutboxDatabaseTimeout        time.Duration
@@ -80,7 +81,7 @@ func Load() (*Config, error) {
 		keys[active] = secret
 	}
 	c := &Config{HTTPPort: env("HTTP_PORT", "8081"), GRPCPort: env("GRPC_PORT", "50052"), MongoURI: os.Getenv("MONGO_URI"), MongoDatabase: env("MONGO_DATABASE", "tasks"), JWTIssuer: env("JWT_ISSUER", "user-service"), JWTActiveKeyID: active, JWTKeys: keys, ShutdownTimeout: shutdown, DependencyTimeout: dependency, ConcurrencyLimit: limit,
-		NATSURL: env("NATS_URL", "nats://localhost:4222"), NATSStream: env("NATS_STREAM", "DOMAIN_EVENTS"), OutboxEnabled: outboxEnabled, OutboxWorkers: outboxWorkers, OutboxMaxAttempts: outboxMaxAttempts,
+		NATSURL: env("NATS_URL", "nats://localhost:4222"), NATSStream: env("NATS_STREAM", "DOMAIN_EVENTS"), InternalServiceToken: env("INTERNAL_SERVICE_TOKEN", "local-notification-service-token-change-me"), OutboxEnabled: outboxEnabled, OutboxWorkers: outboxWorkers, OutboxMaxAttempts: outboxMaxAttempts,
 		OutboxPollInterval: poll, OutboxPublishTimeout: publishTimeout, OutboxDatabaseTimeout: databaseTimeout, OutboxLeaseDuration: lease, OutboxBaseRetryDelay: baseRetry, OutboxMaxRetryDelay: maxRetry, OutboxPublishedRetention: retention}
 	if c.MongoURI == "" || len(c.JWTKeys) == 0 {
 		return nil, fmt.Errorf("MONGO_URI and JWT_SECRET or JWT_KEYS are required")

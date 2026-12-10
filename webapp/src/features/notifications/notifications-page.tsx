@@ -24,8 +24,9 @@ const preferenceOptions = [
   },
   {
     key: 'emailEnabled',
-    label: 'Email notifications',
-    description: 'Also send enabled notifications to my email address.',
+    label: 'Email notifications (not configured)',
+    description:
+      'Available after a verified email delivery provider is configured.',
   },
 ] as const
 
@@ -235,7 +236,9 @@ export function NotificationsPage() {
                     type="checkbox"
                     role="switch"
                     checked={preferences.data[key]}
-                    disabled={savePreferences.isPending}
+                    disabled={
+                      savePreferences.isPending || key === 'emailEnabled'
+                    }
                     onChange={(event) =>
                       savePreferences.mutate({ [key]: event.target.checked })
                     }

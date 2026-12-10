@@ -16,6 +16,8 @@ import type {
   MessageResponse,
   NotificationList,
   NotificationPreferences,
+  NotificationPreferenceUpdate,
+  UnreadCount,
   Project,
   ProjectList,
   RegisterRequest,
@@ -299,13 +301,20 @@ export const api = {
       `/workspaces/${workspaceId}/tasks/${taskId}/activities?limit=100`,
       { signal: signal ?? null },
     ).then((result) => ({ ...result, activities: result.activities ?? [] })),
-  listNotifications: (unread = false, signal?: AbortSignal) =>
-    request<NotificationList>(`/notifications?unread=${unread}&limit=100`, {
-      signal: signal ?? null,
-    }).then((result) => ({
+  listNotifications: (unread = false, signal?: AbortSignal, cursor?: string) =>
+    request<NotificationList>(
+      `/notifications?unread=${unread}&limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+      {
+        signal: signal ?? null,
+      },
+    ).then((result) => ({
       ...result,
       notifications: result.notifications ?? [],
     })),
+  getUnreadNotificationCount: (signal?: AbortSignal) =>
+    request<UnreadCount>('/notifications/unread-count', {
+      signal: signal ?? null,
+    }),
   markNotificationsRead: (notificationId?: string) =>
     request<void>(
       notificationId
@@ -317,9 +326,9 @@ export const api = {
     request<NotificationPreferences>('/notification-preferences', {
       signal: signal ?? null,
     }),
-  updateNotificationPreferences: (preferences: NotificationPreferences) =>
+  updateNotificationPreferences: (preferences: NotificationPreferenceUpdate) =>
     request<NotificationPreferences>('/notification-preferences', {
-      method: 'PUT',
+      method: 'PATCH',
       body: preferences,
     }),
 }

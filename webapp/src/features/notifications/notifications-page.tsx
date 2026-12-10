@@ -1,5 +1,11 @@
 import './notifications.css'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { errorMessage } from '../../api/errors'
@@ -24,12 +30,21 @@ const preferenceOptions = [
 ] as const
 
 export function NotificationsPage() {
+  const [unreadOnly, setUnreadOnly] = useState(false)
   const queryClient = useQueryClient()
-  const notificationKey = ['notifications']
+  const notificationKey = ['notifications', 'feed', unreadOnly]
   const preferenceKey = ['notification-preferences']
-  const notifications = useQuery({
+  const notifications = useInfiniteQuery({
     queryKey: notificationKey,
-    queryFn: ({ signal }) => api.listNotifications(false, signal),
+    queryFn: ({ signal, pageParam }) =>
+      api.listNotifications(unreadOnly, signal, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor,
+  })
+  const unreadCount = useQuery({
+    queryKey: ['notifications', 'unread-count'],
+    queryFn: ({ signal }) => api.getUnreadNotificationCount(signal),
+    refetchInterval: 60_000,
   })
   const preferences = useQuery({
     queryKey: preferenceKey,
@@ -38,7 +53,7 @@ export function NotificationsPage() {
   const markRead = useMutation({
     mutationFn: (id?: string) => api.markNotificationsRead(id),
     onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: notificationKey }),
+      queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   })
   const savePreferences = useMutation({
     mutationFn: api.updateNotificationPreferences,
@@ -46,15 +61,19 @@ export function NotificationsPage() {
       await queryClient.cancelQueries({ queryKey: preferenceKey })
       const previous =
         queryClient.getQueryData<NotificationPreferences>(preferenceKey)
-      queryClient.setQueryData(preferenceKey, next)
+      queryClient.setQueryData<NotificationPreferences>(
+        preferenceKey,
+        (current) => (current ? { ...current, ...next } : current),
+      )
       return previous
     },
     onError: (_, __, previous) =>
       queryClient.setQueryData(preferenceKey, previous),
     onSuccess: (updated) => queryClient.setQueryData(preferenceKey, updated),
   })
-  const items = notifications.data?.notifications ?? []
-  const unreadCount = items.filter((item) => !item.readAt).length
+  const items =
+    notifications.data?.pages.flatMap((page) => page.notifications) ?? []
+  const unread = unreadCount.data?.count ?? 0
 
   return (
     <div className="page notifications-page">
@@ -65,11 +84,11 @@ export function NotificationsPage() {
           <p>Mentions and task signals that need your attention.</p>
         </div>
         <div className="notification-actions">
-          <span>{unreadCount ? `${unreadCount} unread` : 'All caught up'}</span>
+          <span>{unread ? `${unread} unread` : 'All caught up'}</span>
           <button
             className="button secondary"
             type="button"
-            disabled={!unreadCount || markRead.isPending}
+            disabled={!unread || markRead.isPending}
             onClick={() => markRead.mutate(undefined)}
           >
             {markRead.isPending ? 'Marking…' : 'Mark all read'}
@@ -86,6 +105,28 @@ export function NotificationsPage() {
               <h2 id="inbox-title">Inbox</h2>
               <p>Recent activity across your workspace.</p>
             </div>
+            <div
+              className="notification-tabs"
+              role="tablist"
+              aria-label="Notification filter"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!unreadOnly}
+                onClick={() => setUnreadOnly(false)}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={unreadOnly}
+                onClick={() => setUnreadOnly(true)}
+              >
+                Unread
+              </button>
+            </div>
           </div>
           {markRead.isError && (
             <div className="notice error" role="alert">
@@ -100,6 +141,12 @@ export function NotificationsPage() {
           ) : notifications.isError ? (
             <div className="notice error" role="alert">
               {errorMessage(notifications.error)}
+              <button
+                type="button"
+                onClick={() => void notifications.refetch()}
+              >
+                Retry
+              </button>
             </div>
           ) : items.length ? (
             <div className="notification-list">
@@ -107,7 +154,11 @@ export function NotificationsPage() {
                 <Link
                   className={item.readAt ? '' : 'unread'}
                   key={item.id}
-                  to={`/tasks?task=${item.taskId}`}
+                  to={
+                    item.taskId
+                      ? `/tasks?task=${item.taskId}`
+                      : '/notifications'
+                  }
                   onClick={() => !item.readAt && markRead.mutate(item.id)}
                 >
                   <span className="notification-icon" aria-hidden="true">
@@ -116,7 +167,8 @@ export function NotificationsPage() {
                       : '✓'}
                   </span>
                   <span className="notification-copy">
-                    <strong>{item.message}</strong>
+                    <strong>{item.title || item.message}</strong>
+                    <small>{item.message}</small>
                     <span>
                       {item.type.replaceAll('_', ' ')}
                       <span aria-hidden="true"> · </span>
@@ -142,6 +194,16 @@ export function NotificationsPage() {
               <h2>You’re all caught up</h2>
               <p>New mentions and task updates will appear here.</p>
             </div>
+          )}
+          {notifications.hasNextPage && (
+            <button
+              className="notification-load-more"
+              type="button"
+              disabled={notifications.isFetchingNextPage}
+              onClick={() => void notifications.fetchNextPage()}
+            >
+              {notifications.isFetchingNextPage ? 'Loading…' : 'Load more'}
+            </button>
           )}
         </section>
         <section
@@ -175,10 +237,7 @@ export function NotificationsPage() {
                     checked={preferences.data[key]}
                     disabled={savePreferences.isPending}
                     onChange={(event) =>
-                      savePreferences.mutate({
-                        ...preferences.data,
-                        [key]: event.target.checked,
-                      })
+                      savePreferences.mutate({ [key]: event.target.checked })
                     }
                   />
                 </label>

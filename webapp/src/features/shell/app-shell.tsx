@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Brand } from '../../ui/brand'
 import { NetworkStatus } from '../../ui/network-status'
+import { NotificationBell } from '../notifications/notification-bell'
 import { useAuth } from '../auth/auth-context'
 import {
   WorkspaceProvider,
@@ -163,6 +164,7 @@ function Shell() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <NotificationBell />
           <ThemeToggle />
           <NavLink to="/settings" title="Settings">
             <NavIcon name="settings" />

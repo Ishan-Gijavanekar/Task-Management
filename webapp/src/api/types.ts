@@ -92,10 +92,12 @@ export interface ActivityPage {
 
 export interface NotificationRecord {
   id: string
-  workspaceId: string
-  taskId: string
+  workspaceId?: string
+  projectId?: string
+  taskId?: string
   actorId: string
   type: string
+  title: string
   message: string
   readAt?: string
   createdAt: string
@@ -103,6 +105,12 @@ export interface NotificationRecord {
 
 export interface NotificationList {
   notifications: NotificationRecord[]
+  nextCursor?: string
+  hasMore: boolean
+}
+
+export interface UnreadCount {
+  count: number
 }
 
 export interface NotificationPreferences {
@@ -111,6 +119,10 @@ export interface NotificationPreferences {
   taskUpdates: boolean
   emailEnabled: boolean
 }
+
+export type NotificationPreferenceUpdate = Partial<
+  Pick<NotificationPreferences, 'mentions' | 'taskUpdates' | 'emailEnabled'>
+>
 
 export interface MessageResponse {
   message: string

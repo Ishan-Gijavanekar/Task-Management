@@ -12,19 +12,14 @@ services:
       - mongo_data:/data/db
     
   nats:
-      image: nats:2.11-alpine
-      command:
-        - "-js"
-        - "-sd"
-        - "/data"
-        - "-m"
-        - "8222"
-      ports:
-        - "127.0.0.1:4222:4222"
-        - "127.0.0.1:8222:8222"
-      volumes:
-        - nats_data:/data
-      restart: unless-stopped
+    image: nats:2.11-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "127.0.0.1:4222:4222"
+      - "127.0.0.1:8222:8222"
+    volumes:
+      - nats_data:/data
+    restart: unless-stopped
 
   user-service:
     build: ./user-service
@@ -50,12 +45,17 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      nats:
+        condition: service_started
     environment:
       MONGO_URI: mongodb://mongo:27017/?replicaSet=rs0
       MONGO_DATABASE: tasks
       JWT_SECRET: local-development-secret-change-me
       JWT_ACTIVE_KEY_ID: current
       JWT_ISSUER: user-service
+      NATS_URL: nats://nats:4222
+      NATS_STREAM: DOMAIN_EVENTS
+      INTERNAL_SERVICE_TOKEN: local-notification-service-token-change-me
     expose: ["8081", "50052"]
     read_only: true
     tmpfs: ["/tmp"]
@@ -68,10 +68,13 @@ services:
         condition: service_started
       task-service:
         condition: service_started
+      notification-service:
+        condition: service_started
     environment:
       PUBLIC_ORIGIN: http://localhost:5173
       USER_SERVICE_URL: http://user-service:8080
       TASK_SERVICE_URL: http://task-service:8081
+      NOTIFICATION_SERVICE_URL: http://notification-service:8082
       JWT_SECRET: local-development-secret-change-me
       JWT_ACTIVE_KEY_ID: current
       JWT_ISSUER: user-service
@@ -79,8 +82,7 @@ services:
     read_only: true
     tmpfs: ["/tmp"]
     security_opt: ["no-new-privileges:true"]
-  
-    notification-service:
+  notification-service:
     build: ./notification-service
     depends_on:
       mongo:
@@ -98,6 +100,11 @@ services:
       STARTUP_TIMEOUT: 30s
       DEPENDENCY_TIMEOUT: 5s
       SHUTDOWN_TIMEOUT: 15s
+      TASK_SERVICE_URL: http://task-service:8081
+      INTERNAL_SERVICE_TOKEN: local-notification-service-token-change-me
+      JWT_SECRET: local-development-secret-change-me
+      JWT_ACTIVE_KEY_ID: current
+      JWT_ISSUER: user-service
     ports:
       - "127.0.0.1:8082:8082"
     read_only: true

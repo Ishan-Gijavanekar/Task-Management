@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/Ishan-Gijavanekar/notification-service/internal/auth"
+	"github.com/Ishan-Gijavanekar/notification-service/internal/clients"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/config"
+	"github.com/Ishan-Gijavanekar/notification-service/internal/consumer"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/database"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/messaging"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/repository"
@@ -142,6 +145,20 @@ func run(logger *slog.Logger) error {
 		"domain event stream initialized",
 		"stream", cfg.NATSstream,
 	)
+	if cfg.ConsumerEnabled {
+		taskClient := clients.NewTaskClient(cfg.TaskServiceURL, cfg.InternalServiceToken, &http.Client{Timeout: cfg.DependencyTimeout})
+		processor := consumer.NewProcessor(taskClient, notificationRepo)
+		runner, consumerErr := consumer.NewRunner(startupCtx, natsClient.JetStream, cfg.NATSstream, processor, notificationRepo, logger, cfg.EventProcessingTimeout)
+		if consumerErr != nil {
+			return fmt.Errorf("initialize notification consumer: %w", consumerErr)
+		}
+		go func() {
+			if runErr := runner.Run(root); runErr != nil && root.Err() == nil {
+				logger.Error("notification consumer stopped", "error", runErr)
+				cancel()
+			}
+		}()
+	}
 
 	startupCancel()
 

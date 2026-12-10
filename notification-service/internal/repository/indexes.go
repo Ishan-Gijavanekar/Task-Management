@@ -74,6 +74,15 @@ func (r *Mongorepository) EnsureIndexes(
 			err,
 		)
 	}
+	if _, err := r.processedEvents.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "processedAt", Value: -1}}, Options: options.Index().SetName("idx_processed_at")}); err != nil {
+		return fmt.Errorf("create processed event indexes: %w", err)
+	}
+	if _, err := r.deadLetters.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "consumer", Value: 1}, {Key: "stream", Value: 1}, {Key: "streamSequence", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uq_dead_letter_message")},
+		{Keys: bson.D{{Key: "status", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("idx_dead_letter_status")},
+	}); err != nil {
+		return fmt.Errorf("create dead letter indexes: %w", err)
+	}
 
 	// Create the preferences collection if it does not
 	// already exist. MongoDB creates its _id index.

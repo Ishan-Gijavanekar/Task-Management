@@ -14,14 +14,18 @@ const (
 )
 
 type Mongorepository struct {
-	notifications *mongo.Collection
-	preferances   *mongo.Collection
+	notifications   *mongo.Collection
+	preferances     *mongo.Collection
+	processedEvents *mongo.Collection
+	deadLetters     *mongo.Collection
 }
 
 func NewMongoRepository(db *mongo.Database) *Mongorepository {
 	return &Mongorepository{
-		notifications: db.Collection(NotificationCollection),
-		preferances:   db.Collection(PreferancesCollection),
+		notifications:   db.Collection(NotificationCollection),
+		preferances:     db.Collection(PreferancesCollection),
+		processedEvents: db.Collection("processed_events"),
+		deadLetters:     db.Collection("dead_letters"),
 	}
 }
 

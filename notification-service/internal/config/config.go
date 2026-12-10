@@ -10,19 +10,23 @@ import (
 )
 
 type Config struct {
-	Environment       string
-	HttpPort          string
-	GrpcPort          string
-	MongoURI          string
-	MongoDatabase     string
-	NATSURL           string
-	NATSstream        string
-	JWTIssuer         string
-	JWTActiveKeyID    string
-	JWTKeys           map[string]string
-	StartupTimeout    time.Duration
-	DependencyTimeout time.Duration
-	ShutdownTimeout   time.Duration
+	Environment            string
+	HttpPort               string
+	GrpcPort               string
+	MongoURI               string
+	MongoDatabase          string
+	NATSURL                string
+	NATSstream             string
+	JWTIssuer              string
+	JWTActiveKeyID         string
+	JWTKeys                map[string]string
+	TaskServiceURL         string
+	InternalServiceToken   string
+	ConsumerEnabled        bool
+	EventProcessingTimeout time.Duration
+	StartupTimeout         time.Duration
+	DependencyTimeout      time.Duration
+	ShutdownTimeout        time.Duration
 }
 
 func getEnv(key, fallback string) string {
@@ -119,6 +123,10 @@ func Load() (Config, error) {
 	if secret := getEnv("JWT_SECRET", "local-development-secret-change-me"); secret != "" {
 		jwtKeys[activeKeyID] = secret
 	}
+	consumerEnabled, consumerErr := strconv.ParseBool(getEnv("CONSUMER_ENABLED", "true"))
+	if consumerErr != nil {
+		return Config{}, fmt.Errorf("CONSUMER_ENABLED must be boolean")
+	}
 	cfg := Config{
 		Environment: getEnv("APP_ENV", "development"),
 
@@ -145,6 +153,7 @@ func Load() (Config, error) {
 			"DOMAIN_EVENTS",
 		),
 		JWTIssuer: getEnv("JWT_ISSUER", "user-service"), JWTActiveKeyID: activeKeyID, JWTKeys: jwtKeys,
+		TaskServiceURL: getEnv("TASK_SERVICE_URL", "http://localhost:8081"), InternalServiceToken: getEnv("INTERNAL_SERVICE_TOKEN", "local-notification-service-token-change-me"), ConsumerEnabled: consumerEnabled,
 	}
 
 	var err error
@@ -169,6 +178,10 @@ func Load() (Config, error) {
 		"SHUTDOWN_TIMEOUT",
 		15*time.Second,
 	)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.EventProcessingTimeout, err = getDuration("EVENT_PROCESSING_TIMEOUT", 30*time.Second)
 	if err != nil {
 		return Config{}, err
 	}

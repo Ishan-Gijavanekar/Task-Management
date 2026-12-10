@@ -17,7 +17,7 @@ func proxyApp(t *testing.T, upstream http.HandlerFunc, limit int64, compose bool
 	server := httptest.NewServer(upstream)
 	t.Cleanup(server.Close)
 	base, _ := url.Parse(server.URL)
-	proxy, err := NewProxy(server.Client(), base, base, time.Second, limit)
+	proxy, err := NewProxy(server.Client(), base, base, base, time.Second, limit)
 	if err != nil {
 		t.Fatal(err)
 	}

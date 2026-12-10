@@ -7,7 +7,7 @@ func TestPublicRouteAllowlist(t *testing.T) {
 		method, path string
 		service      Service
 		protected    bool
-	}{{"POST", "/api/v1/auth/login", UserService, false}, {"GET", "/api/v1/me", UserService, true}, {"GET", "/api/v1/users/user-1", UserService, true}, {"POST", "/api/v1/workspaces", TaskService, true}, {"GET", "/api/v1/workspaces/w/projects", TaskService, true}, {"PATCH", "/api/v1/workspaces/w/tasks:batch", TaskService, true}, {"POST", "/api/v1/workspaces/w/tasks/t/reorder", TaskService, true}, {"POST", "/api/v1/invitations/accept", TaskService, true}}
+	}{{"POST", "/api/v1/auth/login", UserService, false}, {"GET", "/api/v1/me", UserService, true}, {"GET", "/api/v1/users/user-1", UserService, true}, {"POST", "/api/v1/workspaces", TaskService, true}, {"GET", "/api/v1/workspaces/w/projects", TaskService, true}, {"PATCH", "/api/v1/workspaces/w/tasks:batch", TaskService, true}, {"POST", "/api/v1/workspaces/w/tasks/t/reorder", TaskService, true}, {"POST", "/api/v1/invitations/accept", TaskService, true}, {"GET", "/api/v1/notifications", NotificationService, true}, {"GET", "/api/v1/notifications/unread-count", NotificationService, true}, {"PATCH", "/api/v1/notification-preferences", NotificationService, true}}
 	for _, tt := range tests {
 		route, ok := Match(tt.method, tt.path)
 		if !ok || route.Service != tt.service || route.Protected != tt.protected {

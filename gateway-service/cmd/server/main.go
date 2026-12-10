@@ -49,7 +49,7 @@ func main() {
 	}()
 
 	client := &http.Client{Transport: upstreamTransport(cfg.UpstreamTimeout)}
-	proxy, err := gateway.NewProxy(client, cfg.UserServiceURL, cfg.TaskServiceURL, cfg.UpstreamTimeout, cfg.ResponseLimit)
+	proxy, err := gateway.NewProxy(client, cfg.UserServiceURL, cfg.TaskServiceURL, cfg.NotificationServiceURL, cfg.UpstreamTimeout, cfg.ResponseLimit)
 	if err != nil {
 		logger.Error("proxy setup failed", "error", err)
 		os.Exit(1)

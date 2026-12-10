@@ -8,8 +8,9 @@ import (
 type Service string
 
 const (
-	UserService Service = "user"
-	TaskService Service = "task"
+	UserService         Service = "user"
+	TaskService         Service = "task"
+	NotificationService Service = "notification"
 )
 
 type Route struct {
@@ -39,17 +40,20 @@ func Match(method, rawPath string) (Route, bool) {
 	}
 	if resource == "notifications" {
 		if len(segments) == 3 && method == "GET" {
-			return readRoute("listNotifications", TaskService, true), true
+			return readRoute("listNotifications", NotificationService, true), true
+		}
+		if len(segments) == 4 && segments[3] == "unread-count" && method == "GET" {
+			return readRoute("countUnreadNotifications", NotificationService, true), true
 		}
 		if (len(segments) == 4 && segments[3] == "read" || len(segments) == 5 && segments[4] == "read") && method == "POST" {
-			return writeRoute("markNotificationsRead", TaskService, true, 120), true
+			return writeRoute("markNotificationsRead", NotificationService, true, 120), true
 		}
 	}
-	if resource == "notification-preferences" && len(segments) == 3 && (method == "GET" || method == "PUT") {
+	if resource == "notification-preferences" && len(segments) == 3 && (method == "GET" || method == "PUT" || method == "PATCH") {
 		if method == "GET" {
-			return readRoute("getNotificationPreferences", TaskService, true), true
+			return readRoute("getNotificationPreferences", NotificationService, true), true
 		}
-		return writeRoute("updateNotificationPreferences", TaskService, true, 60), true
+		return writeRoute("updateNotificationPreferences", NotificationService, true, 60), true
 	}
 	if resource == "invitations" && len(segments) == 4 && segments[3] == "accept" && method == "POST" {
 		return writeRoute("acceptInvitation", TaskService, true, 30), true

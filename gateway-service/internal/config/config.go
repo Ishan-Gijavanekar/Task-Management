@@ -10,17 +10,18 @@ import (
 )
 
 type Config struct {
-	HTTPPort        string
-	PublicOrigin    string
-	UserServiceURL  *url.URL
-	TaskServiceURL  *url.URL
-	JWTIssuer       string
-	JWTKeys         map[string]string
-	BodyLimit       int
-	ResponseLimit   int64
-	UpstreamTimeout time.Duration
-	ShutdownTimeout time.Duration
-	TrustedProxies  []string
+	HTTPPort               string
+	PublicOrigin           string
+	UserServiceURL         *url.URL
+	TaskServiceURL         *url.URL
+	NotificationServiceURL *url.URL
+	JWTIssuer              string
+	JWTKeys                map[string]string
+	BodyLimit              int
+	ResponseLimit          int64
+	UpstreamTimeout        time.Duration
+	ShutdownTimeout        time.Duration
+	TrustedProxies         []string
 }
 
 func Load() (*Config, error) {
@@ -29,6 +30,10 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	taskURL, err := serviceURL("TASK_SERVICE_URL", "http://localhost:8081")
+	if err != nil {
+		return nil, err
+	}
+	notificationURL, err := serviceURL("NOTIFICATION_SERVICE_URL", "http://localhost:8082")
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +58,7 @@ func Load() (*Config, error) {
 	if secret := strings.TrimSpace(os.Getenv("JWT_SECRET")); secret != "" {
 		keys[active] = secret
 	}
-	cfg := &Config{HTTPPort: env("HTTP_PORT", "8088"), PublicOrigin: env("PUBLIC_ORIGIN", "http://localhost:5173"), UserServiceURL: userURL, TaskServiceURL: taskURL, JWTIssuer: env("JWT_ISSUER", "user-service"), JWTKeys: keys, BodyLimit: bodyMB * 1024 * 1024, ResponseLimit: int64(responseMB) * 1024 * 1024, UpstreamTimeout: timeout, ShutdownTimeout: shutdown, TrustedProxies: csv(os.Getenv("HTTP_TRUSTED_PROXIES"))}
+	cfg := &Config{HTTPPort: env("HTTP_PORT", "8088"), PublicOrigin: env("PUBLIC_ORIGIN", "http://localhost:5173"), UserServiceURL: userURL, TaskServiceURL: taskURL, NotificationServiceURL: notificationURL, JWTIssuer: env("JWT_ISSUER", "user-service"), JWTKeys: keys, BodyLimit: bodyMB * 1024 * 1024, ResponseLimit: int64(responseMB) * 1024 * 1024, UpstreamTimeout: timeout, ShutdownTimeout: shutdown, TrustedProxies: csv(os.Getenv("HTTP_TRUSTED_PROXIES"))}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -61,10 +66,10 @@ func Load() (*Config, error) {
 }
 
 func (c *Config) Validate() error {
-	if c == nil || c.UserServiceURL == nil || c.TaskServiceURL == nil {
+	if c == nil || c.UserServiceURL == nil || c.TaskServiceURL == nil || c.NotificationServiceURL == nil {
 		return fmt.Errorf("service URLs are required")
 	}
-	if c.UserServiceURL.Scheme == "" || c.UserServiceURL.Host == "" || c.TaskServiceURL.Scheme == "" || c.TaskServiceURL.Host == "" {
+	if c.UserServiceURL.Scheme == "" || c.UserServiceURL.Host == "" || c.TaskServiceURL.Scheme == "" || c.TaskServiceURL.Host == "" || c.NotificationServiceURL.Scheme == "" || c.NotificationServiceURL.Host == "" {
 		return fmt.Errorf("service URLs must be absolute")
 	}
 	if c.UserServiceURL.Scheme != "http" && c.UserServiceURL.Scheme != "https" {
@@ -72,6 +77,9 @@ func (c *Config) Validate() error {
 	}
 	if c.TaskServiceURL.Scheme != "http" && c.TaskServiceURL.Scheme != "https" {
 		return fmt.Errorf("task service URL scheme must be http or https")
+	}
+	if c.NotificationServiceURL.Scheme != "http" && c.NotificationServiceURL.Scheme != "https" {
+		return fmt.Errorf("notification service URL scheme must be http or https")
 	}
 	if strings.Contains(c.PublicOrigin, "*") || strings.Contains(c.PublicOrigin, ",") {
 		return fmt.Errorf("PUBLIC_ORIGIN must be one explicit origin")

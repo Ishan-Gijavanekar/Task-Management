@@ -30,17 +30,17 @@ type ErrorEnvelope struct {
 }
 
 type Proxy struct {
-	client           *http.Client
-	userURL, taskURL *url.URL
-	timeout          time.Duration
-	responseLimit    int64
+	client                            *http.Client
+	userURL, taskURL, notificationURL *url.URL
+	timeout                           time.Duration
+	responseLimit                     int64
 }
 
 func (p *Proxy) Ready(ctx context.Context) error {
 	checks := []struct {
 		base *url.URL
 		path string
-	}{{p.userURL, "/health/ready"}, {p.taskURL, "/readyz"}}
+	}{{p.userURL, "/health/ready"}, {p.taskURL, "/readyz"}, {p.notificationURL, "/readyz"}}
 	for _, check := range checks {
 		target := *check.base
 		target.Path = strings.TrimRight(check.base.Path, "/") + check.path
@@ -60,17 +60,19 @@ func (p *Proxy) Ready(ctx context.Context) error {
 	return nil
 }
 
-func NewProxy(client *http.Client, userURL, taskURL *url.URL, timeout time.Duration, responseLimit int64) (*Proxy, error) {
-	if client == nil || userURL == nil || taskURL == nil || timeout <= 0 || responseLimit <= 0 {
+func NewProxy(client *http.Client, userURL, taskURL, notificationURL *url.URL, timeout time.Duration, responseLimit int64) (*Proxy, error) {
+	if client == nil || userURL == nil || taskURL == nil || notificationURL == nil || timeout <= 0 || responseLimit <= 0 {
 		return nil, fmt.Errorf("client, upstream URLs, timeout, and response limit are required")
 	}
-	return &Proxy{client: client, userURL: userURL, taskURL: taskURL, timeout: timeout, responseLimit: responseLimit}, nil
+	return &Proxy{client: client, userURL: userURL, taskURL: taskURL, notificationURL: notificationURL, timeout: timeout, responseLimit: responseLimit}, nil
 }
 
 func (p *Proxy) Forward(c *fiber.Ctx, route Route, actorID string) error {
 	base := p.taskURL
 	if route.Service == UserService {
 		base = p.userURL
+	} else if route.Service == NotificationService {
+		base = p.notificationURL
 	}
 	requestPath := c.Path()
 	if route.ComposeUser {

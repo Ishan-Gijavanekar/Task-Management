@@ -21,7 +21,7 @@ func testServer(t *testing.T, upstream stdhttp.HandlerFunc) *Server {
 	backend := httptest.NewServer(upstream)
 	t.Cleanup(backend.Close)
 	base, _ := url.Parse(backend.URL)
-	proxy, err := gateway.NewProxy(backend.Client(), base, base, time.Second, 1024)
+	proxy, err := gateway.NewProxy(backend.Client(), base, base, base, time.Second, 1024)
 	if err != nil {
 		t.Fatal(err)
 	}

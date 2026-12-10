@@ -84,7 +84,7 @@ func main() {
 			if jsErr != nil {
 				logger.Warn("outbox jetstream initialization failed", "error", jsErr)
 			} else {
-				outbox := worker.NewOutbox(repo, messaging.NewPublisher(js, cfg.NATSStream), worker.OutboxConfig{
+				outbox := worker.NewOutbox(repo, messaging.NewPublisher(js, cfg.NATSStream, nc), worker.OutboxConfig{
 					Workers: cfg.OutboxWorkers, MaxAttempts: cfg.OutboxMaxAttempts, PollInterval: cfg.OutboxPollInterval,
 					PublishTimeout: cfg.OutboxPublishTimeout, DatabaseTimeout: cfg.OutboxDatabaseTimeout, LeaseDuration: cfg.OutboxLeaseDuration,
 					BaseRetryDelay: cfg.OutboxBaseRetryDelay, MaxRetryDelay: cfg.OutboxMaxRetryDelay, PublishedRetention: cfg.OutboxPublishedRetention,

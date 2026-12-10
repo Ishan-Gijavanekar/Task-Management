@@ -34,6 +34,7 @@ func (r *outboxRepoStub) MarkPublicationFailure(context.Context, primitive.Objec
 type publisherStub struct{ err error }
 
 func (p publisherStub) Publish(context.Context, string, string, []byte) error { return p.err }
+func (p publisherStub) Available() bool                                       { return true }
 
 func testOutbox(repo *outboxRepoStub, publisher publisherStub) *Outbox {
 	return NewOutbox(repo, publisher, OutboxConfig{Workers: 1, MaxAttempts: 3, PollInterval: time.Millisecond, PublishTimeout: time.Second, DatabaseTimeout: time.Second, LeaseDuration: time.Second, BaseRetryDelay: time.Millisecond, MaxRetryDelay: time.Second, PublishedRetention: time.Hour}, slog.New(slog.NewTextHandler(io.Discard, nil)))

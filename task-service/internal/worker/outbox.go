@@ -12,6 +12,7 @@ import (
 
 type EventPublisher interface {
 	Publish(context.Context, string, string, []byte) error
+	Available() bool
 }
 
 type OutboxConfig struct {
@@ -57,6 +58,9 @@ func (w *Outbox) loop(ctx context.Context) {
 }
 
 func (w *Outbox) processOne(ctx context.Context) bool {
+	if !w.publisher.Available() {
+		return false
+	}
 	now := time.Now().UTC()
 	dbCtx, cancel := context.WithTimeout(ctx, w.cfg.DatabaseTimeout)
 	publication, err := w.repo.ClaimPublication(dbCtx, now, w.cfg.LeaseDuration, w.cfg.MaxAttempts)

@@ -6,12 +6,16 @@ import (
 	taskv1 "github.com/Ishan-Gijavanekar/task-service/api/proto/task/v1"
 	"github.com/Ishan-Gijavanekar/task-service/internal/auth"
 	"github.com/Ishan-Gijavanekar/task-service/internal/config"
+	"github.com/Ishan-Gijavanekar/task-service/internal/messaging"
 	"github.com/Ishan-Gijavanekar/task-service/internal/observability"
 	"github.com/Ishan-Gijavanekar/task-service/internal/repository"
 	"github.com/Ishan-Gijavanekar/task-service/internal/service"
 	grpctransport "github.com/Ishan-Gijavanekar/task-service/internal/transport/grpc"
 	httptransport "github.com/Ishan-Gijavanekar/task-service/internal/transport/http"
+	"github.com/Ishan-Gijavanekar/task-service/internal/worker"
 	"github.com/gofiber/fiber/v2"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.opentelemetry.io/otel"
@@ -69,6 +73,25 @@ func main() {
 	if e != nil {
 		logger.Error("administration service failed", "error", e)
 		os.Exit(1)
+	}
+	if cfg.OutboxEnabled {
+		nc, connectErr := nats.Connect(cfg.NATSURL, nats.Name("task-service-outbox"), nats.MaxReconnects(-1), nats.ReconnectWait(2*time.Second), nats.RetryOnFailedConnect(true))
+		if connectErr != nil {
+			logger.Warn("outbox nats connection deferred", "error", connectErr)
+		} else {
+			defer nc.Close()
+			js, jsErr := jetstream.New(nc)
+			if jsErr != nil {
+				logger.Warn("outbox jetstream initialization failed", "error", jsErr)
+			} else {
+				outbox := worker.NewOutbox(repo, messaging.NewPublisher(js, cfg.NATSStream), worker.OutboxConfig{
+					Workers: cfg.OutboxWorkers, MaxAttempts: cfg.OutboxMaxAttempts, PollInterval: cfg.OutboxPollInterval,
+					PublishTimeout: cfg.OutboxPublishTimeout, DatabaseTimeout: cfg.OutboxDatabaseTimeout, LeaseDuration: cfg.OutboxLeaseDuration,
+					BaseRetryDelay: cfg.OutboxBaseRetryDelay, MaxRetryDelay: cfg.OutboxMaxRetryDelay, PublishedRetention: cfg.OutboxPublishedRetention,
+				}, logger)
+				go outbox.Run(root)
+			}
+		}
 	}
 	jwt := auth.New(cfg.JWTKeys, cfg.JWTIssuer)
 	app := fiber.New(fiber.Config{DisableStartupMessage: true, BodyLimit: 2 * 1024 * 1024})

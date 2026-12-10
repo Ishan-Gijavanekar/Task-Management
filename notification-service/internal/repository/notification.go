@@ -118,12 +118,12 @@ func (r *Mongorepository) List(ctx context.Context, filter domain.NotificationFI
 
 	findOptions := options.Find().SetSort(
 		bson.D{
-			{Key: "createdAt0", Value: -1},
-			{Key: "_id", Value: -4},
+			{Key: "createdAt", Value: -1},
+			{Key: "_id", Value: -1},
 		},
 	).SetLimit(limit + 1)
 
-	dbCursor, err := r.notifications.Find(ctx, filter, findOptions)
+	dbCursor, err := r.notifications.Find(ctx, query, findOptions)
 	if err != nil {
 		return nil, fmt.Errorf("List Notification %w", err)
 	}

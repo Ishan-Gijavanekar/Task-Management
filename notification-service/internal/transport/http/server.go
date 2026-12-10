@@ -1,9 +1,13 @@
 package http
 
 import (
+	"errors"
 	"log/slog"
 	"time"
 
+	"github.com/Ishan-Gijavanekar/notification-service/internal/auth"
+	"github.com/Ishan-Gijavanekar/notification-service/internal/domain"
+	"github.com/Ishan-Gijavanekar/notification-service/internal/service"
 	"github.com/gofiber/fiber/v2"
 
 	"github.com/gofiber/fiber/v2/middleware/recover"
@@ -13,6 +17,8 @@ import (
 func NewServer(
 	logger *slog.Logger,
 	health *HealthHandler,
+	notifications *service.Service,
+	authentication *auth.Manager,
 ) *fiber.App {
 
 	app := fiber.New(
@@ -31,6 +37,14 @@ func NewServer(
 					if code < 500 {
 						message = fiberErr.Message
 					}
+				}
+				switch {
+				case errors.Is(err, domain.ErrInvalidArgument), errors.Is(err, domain.ErrInvalidCursor):
+					code, message = fiber.StatusBadRequest, "invalid request"
+				case errors.Is(err, domain.ErrNotFound):
+					code, message = fiber.StatusNotFound, "not found"
+				case errors.Is(err, domain.ErrConflict):
+					code, message = fiber.StatusConflict, "conflict"
 				}
 				if code >= 500 {
 					logger.Error(
@@ -53,6 +67,10 @@ func NewServer(
 
 	app.Get("/livez", health.Liveliness)
 	app.Get("/readyz", health.Readiness)
+	if notifications != nil && authentication != nil {
+		api := app.Group("/api/v1", authentication.Fiber())
+		NewNotificationHandler(notifications).Register(api)
+	}
 
 	return app
 }

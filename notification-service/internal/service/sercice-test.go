@@ -53,7 +53,7 @@ type preferencesStub struct {
 	err error
 }
 
-func (r *preferencesStub) GetPreferences(
+func (r *preferencesStub) GetPreferances(
 	_ context.Context,
 	_ string,
 ) (*domain.NotificationPreferances, error) {
@@ -148,7 +148,7 @@ func TestCreateNotification(t *testing.T) {
 		t.Fatal("unexpected source key")
 	}
 
-	if result.Notification.Priority != domain.Medium {
+	if result.Notification.Priority != domain.Normal {
 		t.Fatal("expected default priority")
 	}
 

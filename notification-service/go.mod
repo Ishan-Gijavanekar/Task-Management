@@ -4,6 +4,7 @@ go 1.26.11
 
 require (
 	github.com/gofiber/fiber/v2 v2.52.16
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/nats-io/nats.go v1.56.0
 	go.mongodb.org/mongo-driver v1.17.10
 )

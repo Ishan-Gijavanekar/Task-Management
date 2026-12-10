@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,7 +45,7 @@ func (s *Service) CreateNotification(ctx context.Context, input CreateNotificati
 
 	priority := input.Priority
 	if priority == "" {
-		priority = domain.Medium
+		priority = domain.Normal
 	}
 
 	notification := &domain.Notification{
@@ -75,6 +76,11 @@ func (s *Service) CreateNotification(ctx context.Context, input CreateNotificati
 	}
 
 	preferances, err := s.preferances.GetPreferances(ctx, notification.UserID)
+	if errors.Is(err, domain.ErrNotFound) {
+		defaults := domain.DefaultPreferances(notification.UserID)
+		preferances = &defaults
+		err = nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get recepient preferance: %w", err)
 	}

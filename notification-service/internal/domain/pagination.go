@@ -25,13 +25,13 @@ type NotificationFIlter struct {
 
 type NotificationPage struct {
 	Notification []Notification `json:"notifications"`
-	NextCursor   string         `json:"nextCursor.omitempty"`
+	NextCursor   string         `json:"nextCursor,omitempty"`
 	HasMore      bool           `json:"hasMore"`
 }
 
 type NotificationCursor struct {
 	ID        primitive.ObjectID `json:"id"`
-	CreatedAt time.Time          `json:"createdAT"`
+	CreatedAt time.Time          `json:"createdAt"`
 }
 
 func NormalizeLimit(limit int64) int64 {

@@ -13,13 +13,14 @@ type NotificationPriority string
 
 const (
 	High   NotificationPriority = "high"
+	Normal NotificationPriority = "normal"
 	Medium NotificationPriority = "medium"
 	Low    NotificationPriority = "low"
 )
 
 func (t NotificationPriority) IsValid() bool {
 	switch t {
-	case High, Medium, Low:
+	case High, Normal, Medium, Low:
 		return true
 
 	default:
@@ -31,10 +32,10 @@ type Notification struct {
 	ID          primitive.ObjectID   `json:"id" bson:"_id,omitempty"`
 	EventID     string               `json:"-" bson:"eventId,omitempty"`
 	SourceKey   string               `json:"-" bson:"sourceKey,omitempty"`
-	WorkspaceID *primitive.ObjectID  `json:"workspaceID,omitempty" bson:"workspaceId,omitempty"`
+	WorkspaceID *primitive.ObjectID  `json:"workspaceId,omitempty" bson:"workspaceId,omitempty"`
 	ProjectID   *primitive.ObjectID  `json:"projectId,omitempty" bson:"projectId,omitempty"`
 	TaskID      *primitive.ObjectID  `json:"taskId,omitempty" bson:"taskId,omitempty"`
-	UserID      string               `json:"userID" bson:"userId"`
+	UserID      string               `json:"userId" bson:"userId"`
 	ActorID     string               `json:"actorId,omitempty" bson:"actorId,omitempty"`
 	Type        NotificationType     `json:"type" bson:"type"`
 	Title       string               `json:"title" bson:"title"`
@@ -61,7 +62,7 @@ func (n Notification) Validate() error {
 		return fmt.Errorf("%s Notification type is invalid", ErrInvalidArgument)
 	}
 
-	if strings.TrimSpace(n.Title) == "" {
+	if strings.TrimSpace(n.Title) == "" || utf8.RuneCountInString(n.Title) > 200 {
 		return fmt.Errorf("%s title is required", ErrInvalidArgument)
 	}
 

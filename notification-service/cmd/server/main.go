@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Ishan-Gijavanekar/notification-service/internal/auth"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/config"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/database"
 	"github.com/Ishan-Gijavanekar/notification-service/internal/messaging"
@@ -98,7 +99,7 @@ func run(logger *slog.Logger) error {
 	}
 	logger.Info("notification repository initialized", "database", cfg.MongoDatabase)
 
-	_, err = service.New(notificationRepo, notificationRepo)
+	notificationService, err := service.New(notificationRepo, notificationRepo)
 	if err != nil {
 		return fmt.Errorf("Initiliaze notification service: %w", err)
 	}
@@ -155,6 +156,8 @@ func run(logger *slog.Logger) error {
 	app := httptransport.NewServer(
 		logger,
 		healthHandler,
+		notificationService,
+		auth.New(cfg.JWTKeys, cfg.JWTIssuer),
 	)
 
 	// 9. Start the HTTP server.

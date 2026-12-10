@@ -10,7 +10,7 @@ import (
 
 const (
 	NotificationCollection = "notifications"
-	PreferancesCollection  = "notification_preferance"
+	PreferancesCollection  = "notification_preferences"
 )
 
 type Mongorepository struct {

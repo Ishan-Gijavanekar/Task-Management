@@ -25,7 +25,7 @@ func DefaultPreferances(userId string) NotificationPreferances {
 		UserID:       userId,
 		Mentions:     true,
 		TaskUpdates:  true,
-		EmailEnabled: true,
+		EmailEnabled: false,
 	}
 }
 

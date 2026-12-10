@@ -17,7 +17,7 @@ func TestLiveness(t *testing.T) {
 		time.Second,
 	)
 
-	app := NewServer(slog.Default(), handler)
+	app := NewServer(slog.Default(), handler, nil, nil)
 
 	request := httptest.NewRequest(
 		http.MethodGet,
@@ -48,7 +48,7 @@ func TestReadinessHealthy(t *testing.T) {
 		time.Second,
 	)
 
-	app := NewServer(slog.Default(), handler)
+	app := NewServer(slog.Default(), handler, nil, nil)
 
 	request := httptest.NewRequest(
 		http.MethodGet,
@@ -79,7 +79,7 @@ func TestReadinessUnavailable(t *testing.T) {
 		time.Second,
 	)
 
-	app := NewServer(slog.Default(), handler)
+	app := NewServer(slog.Default(), handler, nil, nil)
 
 	request := httptest.NewRequest(
 		http.MethodGet,

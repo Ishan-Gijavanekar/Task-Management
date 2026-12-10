@@ -17,6 +17,9 @@ type Config struct {
 	MongoDatabase     string
 	NATSURL           string
 	NATSstream        string
+	JWTIssuer         string
+	JWTActiveKeyID    string
+	JWTKeys           map[string]string
 	StartupTimeout    time.Duration
 	DependencyTimeout time.Duration
 	ShutdownTimeout   time.Duration
@@ -105,6 +108,17 @@ func (c Config) Validate() error {
 }
 
 func Load() (Config, error) {
+	activeKeyID := getEnv("JWT_ACTIVE_KEY_ID", "current")
+	jwtKeys := map[string]string{}
+	for _, item := range strings.Split(os.Getenv("JWT_KEYS"), ",") {
+		parts := strings.SplitN(item, ":", 2)
+		if len(parts) == 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[1]) != "" {
+			jwtKeys[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
+		}
+	}
+	if secret := getEnv("JWT_SECRET", "local-development-secret-change-me"); secret != "" {
+		jwtKeys[activeKeyID] = secret
+	}
 	cfg := Config{
 		Environment: getEnv("APP_ENV", "development"),
 
@@ -130,6 +144,7 @@ func Load() (Config, error) {
 			"NATS_STREAM",
 			"DOMAIN_EVENTS",
 		),
+		JWTIssuer: getEnv("JWT_ISSUER", "user-service"), JWTActiveKeyID: activeKeyID, JWTKeys: jwtKeys,
 	}
 
 	var err error

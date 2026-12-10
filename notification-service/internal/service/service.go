@@ -15,10 +15,10 @@ type Service struct {
 
 func New(notifications repository.NotificationRepository, preferances repository.PreferanceRepository) (*Service, error) {
 	if notifications == nil {
-		return nil, fmt.Errorf("%w: notification repository is required")
+		return nil, fmt.Errorf("notification repository is required")
 	}
 	if preferances == nil {
-		return nil, fmt.Errorf("%w: preferances repository is required")
+		return nil, fmt.Errorf("preferences repository is required")
 	}
 
 	return &Service{

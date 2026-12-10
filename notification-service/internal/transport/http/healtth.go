@@ -28,7 +28,7 @@ func (h *HealthHandler) Liveliness(c *fiber.Ctx) error {
 	return c.Status(http.StatusOK).JSON(
 		fiber.Map{
 			"status": "ok",
-			"srvice": "notification-service",
+			"service": "notification-service",
 		},
 	)
 }

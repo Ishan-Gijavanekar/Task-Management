@@ -243,6 +243,27 @@ type OutboxEvent struct {
 	PublishedAt *time.Time         `bson:"publishedAt,omitempty"`
 }
 
+type Publication struct {
+	ID            primitive.ObjectID `bson:"_id,omitempty"`
+	EventID       string             `bson:"eventId"`
+	SchemaVersion int                `bson:"schemaVersion"`
+	WorkspaceID   primitive.ObjectID `bson:"workspaceId"`
+	AggregateID   primitive.ObjectID `bson:"aggregateId"`
+	Type          string             `bson:"type"`
+	Subject       string             `bson:"subject"`
+	Body          []byte             `bson:"body"`
+	Status        string             `bson:"status"`
+	Attempts      int                `bson:"attempts"`
+	AvailableAt   time.Time          `bson:"availableAt"`
+	LeaseToken    string             `bson:"leaseToken,omitempty"`
+	LeaseUntil    *time.Time         `bson:"leaseUntil,omitempty"`
+	LastError     string             `bson:"lastError,omitempty"`
+	CreatedAt     time.Time          `bson:"createdAt"`
+	UpdatedAt     time.Time          `bson:"updatedAt"`
+	PublishedAt   *time.Time         `bson:"publishedAt,omitempty"`
+	ExpiresAt     *time.Time         `bson:"expiresAt,omitempty"`
+}
+
 type Notification struct {
 	ID          primitive.ObjectID `json:"id" bson:"_id,omitempty"`
 	WorkspaceID primitive.ObjectID `json:"workspaceId" bson:"workspaceId"`

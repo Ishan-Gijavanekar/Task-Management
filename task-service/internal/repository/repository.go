@@ -23,6 +23,7 @@ type Mutation struct {
 	Task            *domain.Task
 	ExpectedVersion int64
 	Event           *domain.ActivityEvent
+	Publications    []*domain.Publication
 	Idempotency     *Idempotency
 	Create          bool
 }

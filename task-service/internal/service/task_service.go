@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Ishan-Gijavanekar/task-service/internal/domain"
+	"github.com/Ishan-Gijavanekar/task-service/internal/events"
 	"github.com/Ishan-Gijavanekar/task-service/internal/policy"
 	"github.com/Ishan-Gijavanekar/task-service/internal/repository"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -142,7 +143,12 @@ func (s *Service) Create(ctx context.Context, actor string, in CreateInput) (*do
 	if replay, e := s.replay(ctx, wid, actor, in.IdempotencyKey, h); e != nil || replay != nil {
 		return replay, e
 	}
-	return s.repo.Apply(ctx, repository.Mutation{Task: t, Create: true, Event: event(t, actor, "task.created", now), Idempotency: idem(wid, actor, in.IdempotencyKey, h, now)})
+	activity := event(t, actor, events.TaskCreated, now)
+	publications, e := taskPublications(nil, t, activity)
+	if e != nil {
+		return nil, e
+	}
+	return s.repo.Apply(ctx, repository.Mutation{Task: t, Create: true, Event: activity, Publications: publications, Idempotency: idem(wid, actor, in.IdempotencyKey, h, now)})
 }
 func (s *Service) Get(ctx context.Context, actor, workspace, id string, deleted bool) (*domain.Task, error) {
 	wid, e := parseID(workspace, "workspaceId")
@@ -240,7 +246,12 @@ func (s *Service) Update(ctx context.Context, actor string, in UpdateInput) (*do
 	if e = validate(&t); e != nil {
 		return nil, e
 	}
-	return s.repo.Apply(ctx, repository.Mutation{Task: &t, ExpectedVersion: old.Version, Event: event(&t, actor, "task.updated", t.UpdatedAt), Idempotency: idem(wid, actor, in.IdempotencyKey, h, t.UpdatedAt)})
+	activity := event(&t, actor, events.TaskUpdated, t.UpdatedAt)
+	publications, e := taskPublications(old, &t, activity)
+	if e != nil {
+		return nil, e
+	}
+	return s.repo.Apply(ctx, repository.Mutation{Task: &t, ExpectedVersion: old.Version, Event: activity, Publications: publications, Idempotency: idem(wid, actor, in.IdempotencyKey, h, t.UpdatedAt)})
 }
 func (s *Service) Delete(ctx context.Context, actor, w, id string, v int64, key string) error {
 	_, e := s.deleted(ctx, actor, w, id, v, key, true)
@@ -277,18 +288,23 @@ func (s *Service) deleted(ctx context.Context, actor, w, id string, v int64, key
 	}
 	t := *old
 	now := s.now().UTC()
-	typ := "task.restored"
+	typ := events.TaskRestored
 	if del {
 		t.DeletedAt = &now
 		t.DeletedBy = actor
-		typ = "task.archived"
+		typ = events.TaskArchived
 	} else {
 		t.DeletedAt = nil
 		t.DeletedBy = ""
 	}
 	t.Version++
 	t.UpdatedAt = now
-	return s.repo.Apply(ctx, repository.Mutation{Task: &t, ExpectedVersion: v, Event: event(&t, actor, typ, now), Idempotency: idem(wid, actor, key, h, now)})
+	activity := event(&t, actor, typ, now)
+	publications, e := taskPublications(old, &t, activity)
+	if e != nil {
+		return nil, e
+	}
+	return s.repo.Apply(ctx, repository.Mutation{Task: &t, ExpectedVersion: v, Event: activity, Publications: publications, Idempotency: idem(wid, actor, key, h, now)})
 }
 func (s *Service) Reorder(ctx context.Context, actor, w, id string, v int64, before, after *float64, key string) (*domain.Task, error) {
 	wid, e := parseID(w, "workspaceId")
@@ -320,7 +336,12 @@ func (s *Service) Reorder(ctx context.Context, actor, w, id string, v int64, bef
 	t.Position = domain.PositionBetween(before, after)
 	t.Version++
 	t.UpdatedAt = s.now().UTC()
-	return s.repo.Apply(ctx, repository.Mutation{Task: &t, ExpectedVersion: v, Event: event(&t, actor, "task.reordered", t.UpdatedAt), Idempotency: idem(wid, actor, key, h, t.UpdatedAt)})
+	activity := event(&t, actor, events.TaskReordered, t.UpdatedAt)
+	publications, e := taskPublications(old, &t, activity)
+	if e != nil {
+		return nil, e
+	}
+	return s.repo.Apply(ctx, repository.Mutation{Task: &t, ExpectedVersion: v, Event: activity, Publications: publications, Idempotency: idem(wid, actor, key, h, t.UpdatedAt)})
 }
 func (s *Service) List(ctx context.Context, actor string, in ListInput) (*ListResult, error) {
 	wid, e := parseID(in.WorkspaceID, "workspaceId")
@@ -463,7 +484,12 @@ func (s *Service) BatchUpdate(ctx context.Context, actor, w, key string, items [
 		}
 		t.Version++
 		t.UpdatedAt = now
-		ms = append(ms, repository.Mutation{Task: &t, ExpectedVersion: old.Version, Event: event(&t, actor, "task.batch_updated", now)})
+		activity := event(&t, actor, events.TaskBatchUpdated, now)
+		publications, publicationErr := taskPublications(old, &t, activity)
+		if publicationErr != nil {
+			return nil, publicationErr
+		}
+		ms = append(ms, repository.Mutation{Task: &t, ExpectedVersion: old.Version, Event: activity, Publications: publications})
 	}
 	if key != "" {
 		ms[0].Idempotency = idem(wid, actor, key, h, now)
@@ -622,6 +648,40 @@ func idem(w primitive.ObjectID, a, k, h string, n time.Time) *repository.Idempot
 }
 func event(t *domain.Task, a, typ string, n time.Time) *domain.ActivityEvent {
 	return &domain.ActivityEvent{ID: primitive.NewObjectID(), WorkspaceID: t.WorkspaceID, TaskID: t.ID, ActorID: a, Type: typ, Version: t.Version, CreatedAt: n}
+}
+
+func taskPublications(previous, current *domain.Task, activity *domain.ActivityEvent) ([]*domain.Publication, error) {
+	kinds := []string{activity.Type}
+	if current.AssigneeID != "" && (previous == nil || previous.AssigneeID != current.AssigneeID) {
+		kinds = append(kinds, events.TaskAssigned)
+	}
+	if previous != nil && previous.Status != current.Status {
+		kinds = append(kinds, events.TaskStatusChanged)
+	}
+	payload := events.TaskPayload{
+		TaskID: current.ID.Hex(), ProjectID: current.ProjectID.Hex(), Title: current.Title,
+		AssigneeID: current.AssigneeID, ReporterID: current.ReporterID, Status: string(current.Status),
+		Priority: string(current.Priority), Archived: current.DeletedAt != nil, DueDate: current.DueDate,
+	}
+	if previous != nil {
+		payload.PreviousAssigneeID = previous.AssigneeID
+		payload.PreviousStatus = string(previous.Status)
+		payload.PreviousDueDate = previous.DueDate
+	}
+	publications := make([]*domain.Publication, 0, len(kinds))
+	for _, kind := range kinds {
+		message, err := events.NewMessage(activity.ID, kind, current.WorkspaceID.Hex(), "task", current.ID.Hex(), current.Version, activity.ActorID, activity.CreatedAt, payload)
+		if err != nil {
+			return nil, err
+		}
+		publications = append(publications, &domain.Publication{
+			ID: primitive.NewObjectID(), EventID: message.EventID, SchemaVersion: events.SchemaVersion,
+			WorkspaceID: current.WorkspaceID, AggregateID: current.ID, Type: kind, Subject: message.Subject,
+			Body: message.Body, Status: "pending", AvailableAt: activity.CreatedAt,
+			CreatedAt: activity.CreatedAt, UpdatedAt: activity.CreatedAt,
+		})
+	}
+	return publications, nil
 }
 
 type pageCursor struct {

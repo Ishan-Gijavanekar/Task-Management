@@ -62,7 +62,13 @@ func (r *MongoRepository) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.comments.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "taskId", Value: 1}, {Key: "_id", Value: -1}}}); err != nil {
 		return fmt.Errorf("create comment index: %w", err)
 	}
-	if _, err := r.outbox.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "publishedAt", Value: 1}, {Key: "createdAt", Value: 1}}}); err != nil {
+	if _, err := r.outbox.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{Keys: bson.D{{Key: "publishedAt", Value: 1}, {Key: "createdAt", Value: 1}}},
+		{Keys: bson.D{{Key: "eventId", Value: 1}}, Options: options.Index().SetName("uq_publication_event_id").SetUnique(true).SetPartialFilterExpression(bson.M{"schemaVersion": 1})},
+		{Keys: bson.D{{Key: "status", Value: 1}, {Key: "availableAt", Value: 1}, {Key: "createdAt", Value: 1}, {Key: "_id", Value: 1}}, Options: options.Index().SetName("idx_publication_pending")},
+		{Keys: bson.D{{Key: "status", Value: 1}, {Key: "leaseUntil", Value: 1}, {Key: "createdAt", Value: 1}, {Key: "_id", Value: 1}}, Options: options.Index().SetName("idx_publication_lease")},
+		{Keys: bson.D{{Key: "expiresAt", Value: 1}}, Options: options.Index().SetName("ttl_publication_published").SetExpireAfterSeconds(0).SetPartialFilterExpression(bson.M{"status": "published"})},
+	}); err != nil {
 		return fmt.Errorf("create outbox index: %w", err)
 	}
 	if _, err := r.notifications.Indexes().CreateMany(ctx, []mongo.IndexModel{
@@ -141,6 +147,9 @@ func (r *MongoRepository) Apply(ctx context.Context, mutation Mutation) (*domain
 		if _, err := r.activities.InsertOne(tx, mutation.Event); err != nil {
 			return nil, fmt.Errorf("record activity: %w", err)
 		}
+		if err := r.insertPublications(tx, mutation.Publications); err != nil {
+			return nil, err
+		}
 		if mutation.Idempotency != nil {
 			mutation.Idempotency.Task = mutation.Task
 			if _, err := r.idempotency.InsertOne(tx, mutation.Idempotency); err != nil {
@@ -174,6 +183,7 @@ func (r *MongoRepository) ApplyBatch(ctx context.Context, mutations []Mutation) 
 	}
 	defer session.EndSession(ctx)
 	_, err = session.WithTransaction(ctx, func(tx mongo.SessionContext) (any, error) {
+		results = results[:0]
 		for _, mutation := range mutations {
 			filter := bson.M{"_id": mutation.Task.ID, "workspaceId": mutation.Task.WorkspaceID, "version": mutation.ExpectedVersion}
 			res, err := r.tasks.ReplaceOne(tx, filter, mutation.Task)
@@ -184,6 +194,9 @@ func (r *MongoRepository) ApplyBatch(ctx context.Context, mutations []Mutation) 
 				return nil, domain.ErrConflict
 			}
 			if _, err := r.activities.InsertOne(tx, mutation.Event); err != nil {
+				return nil, err
+			}
+			if err := r.insertPublications(tx, mutation.Publications); err != nil {
 				return nil, err
 			}
 			copy := *mutation.Task
@@ -198,6 +211,20 @@ func (r *MongoRepository) ApplyBatch(ctx context.Context, mutations []Mutation) 
 		return nil, nil
 	})
 	return results, err
+}
+
+func (r *MongoRepository) insertPublications(ctx mongo.SessionContext, publications []*domain.Publication) error {
+	if len(publications) == 0 {
+		return nil
+	}
+	documents := make([]any, len(publications))
+	for i, publication := range publications {
+		documents[i] = publication
+	}
+	if _, err := r.outbox.InsertMany(ctx, documents); err != nil {
+		return fmt.Errorf("record publications: %w", err)
+	}
+	return nil
 }
 
 func (r *MongoRepository) Get(ctx context.Context, workspaceID, id primitive.ObjectID, includeDeleted bool) (*domain.Task, error) {

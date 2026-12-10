@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Ishan-Gijavanekar/task-service/internal/domain"
+	"github.com/Ishan-Gijavanekar/task-service/internal/events"
 	"github.com/Ishan-Gijavanekar/task-service/internal/policy"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
@@ -36,7 +37,16 @@ func (s *Service) CreateComment(ctx context.Context, actor, workspaceID, taskID,
 	}
 	now := s.now().UTC()
 	comment := &domain.Comment{ID: primitive.NewObjectID(), WorkspaceID: wid, TaskID: tid, AuthorID: actor, Body: body, MentionIDs: mentions, Version: 1, CreatedAt: now, UpdatedAt: now}
-	if err = s.repo.CreateComment(ctx, comment, collaborationEvent(wid, tid, actor, "comment.created", comment.ID, 1, now), collaborationOutbox(wid, tid, "comment.created", comment.ID, actor, mentions, now)); err != nil {
+	task, err := s.repo.Get(ctx, wid, tid, false)
+	if err != nil {
+		return nil, err
+	}
+	activity := collaborationEvent(wid, tid, actor, events.CommentCreated, comment.ID, 1, now)
+	publication, err := commentPublication(comment, task.ProjectID, activity)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.repo.CreateComment(ctx, comment, activity, publication); err != nil {
 		return nil, err
 	}
 	return comment, nil
@@ -71,7 +81,16 @@ func (s *Service) UpdateComment(ctx context.Context, actor, workspaceID, taskID,
 		return nil, err
 	}
 	comment.Body, comment.MentionIDs, comment.UpdatedAt, comment.Version = body, mentions, s.now().UTC(), comment.Version+1
-	if err = s.repo.UpdateComment(ctx, comment, version, collaborationEvent(wid, tid, actor, "comment.updated", cid, comment.Version, comment.UpdatedAt), collaborationOutbox(wid, tid, "comment.updated", cid, actor, mentions, comment.UpdatedAt)); err != nil {
+	task, err := s.repo.Get(ctx, wid, tid, false)
+	if err != nil {
+		return nil, err
+	}
+	activity := collaborationEvent(wid, tid, actor, events.CommentUpdated, cid, comment.Version, comment.UpdatedAt)
+	publication, err := commentPublication(comment, task.ProjectID, activity)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.repo.UpdateComment(ctx, comment, version, activity, publication); err != nil {
 		return nil, err
 	}
 	return comment, nil
@@ -99,7 +118,16 @@ func (s *Service) DeleteComment(ctx context.Context, actor, workspaceID, taskID,
 	}
 	now := s.now().UTC()
 	comment.DeletedAt, comment.UpdatedAt, comment.Version = &now, now, comment.Version+1
-	return s.repo.UpdateComment(ctx, comment, version, collaborationEvent(wid, tid, actor, "comment.deleted", cid, comment.Version, now), collaborationOutbox(wid, tid, "comment.deleted", cid, actor, nil, now))
+	task, err := s.repo.Get(ctx, wid, tid, false)
+	if err != nil {
+		return err
+	}
+	activity := collaborationEvent(wid, tid, actor, events.CommentDeleted, cid, comment.Version, now)
+	publication, err := commentPublication(comment, task.ProjectID, activity)
+	if err != nil {
+		return err
+	}
+	return s.repo.UpdateComment(ctx, comment, version, activity, publication)
 }
 
 func (s *Service) ListComments(ctx context.Context, actor, workspaceID, taskID, cursor string, limit int64) (*CommentPage, error) {
@@ -209,6 +237,11 @@ func collaborationEvent(wid, tid primitive.ObjectID, actor, kind string, resourc
 	return &domain.ActivityEvent{ID: primitive.NewObjectID(), WorkspaceID: wid, TaskID: tid, ActorID: actor, Type: kind, Version: version, Changes: map[string]any{"commentId": resource.Hex()}, CreatedAt: now}
 }
 
-func collaborationOutbox(wid, tid primitive.ObjectID, kind string, resource primitive.ObjectID, actor string, mentions []string, now time.Time) *domain.OutboxEvent {
-	return &domain.OutboxEvent{ID: primitive.NewObjectID(), WorkspaceID: wid, TaskID: tid, Type: kind, Payload: map[string]any{"commentId": resource.Hex(), "actorId": actor, "mentionIds": mentions}, CreatedAt: now}
+func commentPublication(comment *domain.Comment, projectID primitive.ObjectID, activity *domain.ActivityEvent) (*domain.Publication, error) {
+	payload := events.CommentPayload{CommentID: comment.ID.Hex(), TaskID: comment.TaskID.Hex(), ProjectID: projectID.Hex(), AuthorID: comment.AuthorID, MentionIDs: comment.MentionIDs, Deleted: comment.DeletedAt != nil}
+	message, err := events.NewMessage(activity.ID, activity.Type, comment.WorkspaceID.Hex(), "comment", comment.ID.Hex(), comment.Version, comment.AuthorID, activity.CreatedAt, payload)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.Publication{ID: primitive.NewObjectID(), EventID: message.EventID, SchemaVersion: events.SchemaVersion, WorkspaceID: comment.WorkspaceID, AggregateID: comment.ID, Type: activity.Type, Subject: message.Subject, Body: message.Body, Status: "pending", AvailableAt: activity.CreatedAt, CreatedAt: activity.CreatedAt, UpdatedAt: activity.CreatedAt}, nil
 }

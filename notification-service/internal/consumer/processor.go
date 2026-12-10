@@ -47,7 +47,11 @@ func (p *Processor) Process(ctx context.Context, subject string, body []byte) er
 		if userID == event.Envelope.ActorID || !allowed[userID] {
 			continue
 		}
-		candidate := &domain.Notification{ID: primitive.NewObjectID(), EventID: event.Envelope.ID, SourceKey: "event:" + event.Envelope.ID, WorkspaceID: &workspaceID, ProjectID: &projectID, TaskID: &taskID, UserID: userID, ActorID: event.Envelope.ActorID, Type: notificationType, Title: title, Message: message, Priority: domain.Normal, CreatedAt: p.now().UTC()}
+		sourceKey := "event:" + event.Envelope.ID
+		if strings.HasPrefix(event.Envelope.Type, "comment.") {
+			sourceKey = "comment:" + event.Comment.CommentID
+		}
+		candidate := &domain.Notification{ID: primitive.NewObjectID(), EventID: event.Envelope.ID, SourceKey: sourceKey, WorkspaceID: &workspaceID, ProjectID: &projectID, TaskID: &taskID, UserID: userID, ActorID: event.Envelope.ActorID, Type: notificationType, Title: title, Message: message, Priority: domain.Normal, CreatedAt: p.now().UTC()}
 		if err := candidate.Validate(); err != nil {
 			return err
 		}
@@ -70,6 +74,11 @@ func route(event *events.Decoded) ([]string, domain.NotificationType, string, st
 			return recipients, domain.NotificationTaskCompleted, "Task completed", fmt.Sprintf("%q was completed.", event.Task.Title)
 		}
 		return recipients, domain.NotificationTaskStatusChanged, "Task status changed", fmt.Sprintf("%q moved to %s.", event.Task.Title, strings.ReplaceAll(event.Task.Status, "_", " "))
+	case "comment.created", "comment.updated":
+		if event.Comment.Deleted {
+			return nil, "", "", ""
+		}
+		return dedupe(event.Comment.MentionIDs...), domain.NotificationMentioned, "You were mentioned", "You were mentioned in a task comment."
 	default:
 		return nil, "", "", ""
 	}

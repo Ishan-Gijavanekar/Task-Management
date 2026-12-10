@@ -45,9 +45,19 @@ type TaskPayload struct {
 	PreviousDueDate    *time.Time `json:"previousDueDate"`
 }
 
+type CommentPayload struct {
+	CommentID  string   `json:"commentId"`
+	TaskID     string   `json:"taskId"`
+	ProjectID  string   `json:"projectId"`
+	AuthorID   string   `json:"authorId"`
+	MentionIDs []string `json:"mentionIds"`
+	Deleted    bool     `json:"deleted"`
+}
+
 type Decoded struct {
 	Envelope Envelope
 	Task     TaskPayload
+	Comment  CommentPayload
 }
 
 func Decode(subject string, body []byte) (*Decoded, error) {
@@ -59,10 +69,10 @@ func Decode(subject string, body []byte) (*Decoded, error) {
 		return nil, invalid("invalid_envelope")
 	}
 	expected := "events." + envelope.Type + ".v1"
-	if subject != expected || envelope.Version != 1 || envelope.Source != "task-service" || !strings.HasPrefix(envelope.Type, "task.") {
+	if subject != expected || envelope.Version != 1 || envelope.Source != "task-service" || (!strings.HasPrefix(envelope.Type, "task.") && !strings.HasPrefix(envelope.Type, "comment.")) {
 		return nil, invalid("unsupported_version_or_subject")
 	}
-	if envelope.ID == "" || envelope.AggregateType != "task" || envelope.AggregateVersion <= 0 || envelope.OccurredAt.IsZero() {
+	if envelope.ID == "" || (envelope.AggregateType != "task" && envelope.AggregateType != "comment") || envelope.AggregateVersion <= 0 || envelope.OccurredAt.IsZero() {
 		return nil, invalid("invalid_envelope")
 	}
 	if _, err := primitive.ObjectIDFromHex(envelope.WorkspaceID); err != nil {
@@ -70,6 +80,22 @@ func Decode(subject string, body []byte) (*Decoded, error) {
 	}
 	if _, err := primitive.ObjectIDFromHex(envelope.AggregateID); err != nil {
 		return nil, invalid("invalid_aggregate")
+	}
+	if envelope.AggregateType == "comment" {
+		var comment CommentPayload
+		if err := json.Unmarshal(envelope.Data, &comment); err != nil {
+			return nil, invalid("invalid_payload")
+		}
+		if comment.CommentID != envelope.AggregateID {
+			return nil, invalid("aggregate_mismatch")
+		}
+		if _, err := primitive.ObjectIDFromHex(comment.TaskID); err != nil {
+			return nil, invalid("invalid_task")
+		}
+		if _, err := primitive.ObjectIDFromHex(comment.ProjectID); err != nil {
+			return nil, invalid("invalid_project")
+		}
+		return &Decoded{Envelope: envelope, Comment: comment, Task: TaskPayload{TaskID: comment.TaskID, ProjectID: comment.ProjectID}}, nil
 	}
 	var task TaskPayload
 	if err := json.Unmarshal(envelope.Data, &task); err != nil {

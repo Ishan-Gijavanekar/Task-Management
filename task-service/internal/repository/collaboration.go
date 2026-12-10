@@ -11,7 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-func (r *MongoRepository) CreateComment(ctx context.Context, comment *domain.Comment, activity *domain.ActivityEvent, outbox *domain.OutboxEvent) error {
+func (r *MongoRepository) CreateComment(ctx context.Context, comment *domain.Comment, activity *domain.ActivityEvent, publication *domain.Publication) error {
 	return r.transaction(ctx, func(tx mongo.SessionContext) error {
 		if _, err := r.comments.InsertOne(tx, comment); err != nil {
 			return mapMongoError(err)
@@ -19,15 +19,12 @@ func (r *MongoRepository) CreateComment(ctx context.Context, comment *domain.Com
 		if _, err := r.activities.InsertOne(tx, activity); err != nil {
 			return err
 		}
-		if err := r.createMentionNotifications(tx, comment); err != nil {
-			return err
-		}
-		_, err := r.outbox.InsertOne(tx, outbox)
+		_, err := r.outbox.InsertOne(tx, publication)
 		return err
 	})
 }
 
-func (r *MongoRepository) UpdateComment(ctx context.Context, comment *domain.Comment, expected int64, activity *domain.ActivityEvent, outbox *domain.OutboxEvent) error {
+func (r *MongoRepository) UpdateComment(ctx context.Context, comment *domain.Comment, expected int64, activity *domain.ActivityEvent, publication *domain.Publication) error {
 	return r.transaction(ctx, func(tx mongo.SessionContext) error {
 		result, err := r.comments.ReplaceOne(tx, bson.M{"_id": comment.ID, "workspaceId": comment.WorkspaceID, "taskId": comment.TaskID, "version": expected}, comment)
 		if err != nil {
@@ -39,31 +36,9 @@ func (r *MongoRepository) UpdateComment(ctx context.Context, comment *domain.Com
 		if _, err = r.activities.InsertOne(tx, activity); err != nil {
 			return err
 		}
-		if err = r.createMentionNotifications(tx, comment); err != nil {
-			return err
-		}
-		_, err = r.outbox.InsertOne(tx, outbox)
+		_, err = r.outbox.InsertOne(tx, publication)
 		return err
 	})
-}
-
-func (r *MongoRepository) createMentionNotifications(ctx context.Context, comment *domain.Comment) error {
-	for _, userID := range comment.MentionIDs {
-		var preferences domain.NotificationPreferences
-		err := r.preferences.FindOne(ctx, bson.M{"_id": userID}).Decode(&preferences)
-		if err == nil && !preferences.Mentions {
-			continue
-		}
-		if err != nil && err != mongo.ErrNoDocuments {
-			return err
-		}
-		n := &domain.Notification{ID: primitive.NewObjectID(), WorkspaceID: comment.WorkspaceID, TaskID: comment.TaskID, UserID: userID, ActorID: comment.AuthorID, Type: "comment.mentioned", Message: "You were mentioned in a task comment", SourceKey: comment.ID.Hex() + ":" + userID, CreatedAt: comment.UpdatedAt}
-		_, err = r.notifications.UpdateOne(ctx, bson.M{"sourceKey": n.SourceKey}, bson.M{"$setOnInsert": n}, options.Update().SetUpsert(true))
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (r *MongoRepository) ListNotifications(ctx context.Context, userID string, unread bool, limit int64) ([]*domain.Notification, error) {

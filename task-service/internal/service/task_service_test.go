@@ -134,7 +134,7 @@ func (m *memoryRepo) GetMembership(_ context.Context, w primitive.ObjectID, a st
 func (m *memoryRepo) LabelsExist(_ context.Context, _ primitive.ObjectID, _ []primitive.ObjectID) (bool, error) {
 	return true, nil
 }
-func (m *memoryRepo) CreateComment(_ context.Context, comment *domain.Comment, activity *domain.ActivityEvent, _ *domain.OutboxEvent) error {
+func (m *memoryRepo) CreateComment(_ context.Context, comment *domain.Comment, activity *domain.ActivityEvent, _ *domain.Publication) error {
 	m.comments[comment.ID] = comment
 	m.activities = append(m.activities, activity)
 	for _, userID := range comment.MentionIDs {
@@ -142,7 +142,7 @@ func (m *memoryRepo) CreateComment(_ context.Context, comment *domain.Comment, a
 	}
 	return nil
 }
-func (m *memoryRepo) UpdateComment(_ context.Context, comment *domain.Comment, expected int64, activity *domain.ActivityEvent, _ *domain.OutboxEvent) error {
+func (m *memoryRepo) UpdateComment(_ context.Context, comment *domain.Comment, expected int64, activity *domain.ActivityEvent, _ *domain.Publication) error {
 	old := m.comments[comment.ID]
 	if old == nil || old.Version != expected {
 		return domain.ErrConflict

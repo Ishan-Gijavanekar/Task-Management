@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+env:
+  GO_VERSION: '1.26.12'
+  GOVULNCHECK_VERSION: 'v1.9.0'
+  GOTOOLCHAIN: local
+
 jobs:
   webapp:
     runs-on: ubuntu-latest
@@ -40,15 +45,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: gateway-service/go.mod
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: gateway-service/go.sum
+      - run: go version
       - run: test -z "$(gofmt -l .)"
+      - run: go mod verify
       - run: go vet ./...
       - run: go test -race ./...
       - name: Reject breaking public API changes
         run: go run ./cmd/contract-check
       - name: Verify committed frontend types
         run: go run ./cmd/openapi-types -check
+      - name: Vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+          govulncheck -show verbose ./...
       - run: docker build -t api-gateway:test .
 
   task-service:
@@ -60,18 +71,45 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: task-service/go.mod
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: task-service/go.sum
+      - run: go version
       - run: test -z "$(gofmt -l .)"
+      - run: go mod verify
       - run: go vet ./...
       - run: go test -race ./...
+      - name: Vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+          govulncheck -show verbose ./...
       - run: docker build -t task-service:test .
+
+  notification-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: notification-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: notification-service/go.sum
+      - run: go version
+      - run: test -z "$(gofmt -l .)"
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+          govulncheck -show verbose ./...
+      - run: docker build -t notification-service:test .
 
   quality:
     runs-on: ubuntu-latest
     services:
       mongodb:
-        # MongoDB 8 can fail at startup on runner kernels >= 6.19 (SERVER-121912).
         image: mongo:7.0
         ports:
           - 27017:27017
@@ -87,9 +125,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: user-service/go.mod
+          go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: user-service/go.sum
+      - run: go version
       - run: test -z "$(gofmt -l .)"
+      - run: go mod verify
       - run: go vet ./...
       - run: go test -race ./...
       - run: make test-cover
@@ -100,17 +140,15 @@ jobs:
         run: make test-integration
       - name: Vulnerability scan
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
-          govulncheck ./...
+          go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+          govulncheck -show verbose ./...
 
-  
   security:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: Scan repository for secrets
         run: |
           docker run --rm \
@@ -118,36 +156,39 @@ jobs:
             -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1 \
             git /repo --redact --exit-code 1
-
-      - name: Build production image
+      - name: Build User Service image
         run: docker build -t user-service:test ./user-service
-
-      - name: Scan production image
+      - name: Scan User Service image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: image
           image-ref: user-service:test
           severity: HIGH,CRITICAL
-          exit-code: "1"
-
-      - name: Build task service image
+          exit-code: '1'
+      - name: Build Task Service image
         run: docker build -t task-service:test ./task-service
-
-      - name: Scan task service image
+      - name: Scan Task Service image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: image
           image-ref: task-service:test
           severity: HIGH,CRITICAL
-          exit-code: "1"
-
-      - name: Build API gateway image
+          exit-code: '1'
+      - name: Build API Gateway image
         run: docker build -t api-gateway:test ./gateway-service
-
-      - name: Scan API gateway image
+      - name: Scan API Gateway image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: image
           image-ref: api-gateway:test
           severity: HIGH,CRITICAL
-          exit-code: "1"
+          exit-code: '1'
+      - name: Build Notification Service image
+        run: docker build -t notification-service:test ./notification-service
+      - name: Scan Notification Service image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          scan-type: image
+          image-ref: notification-service:test
+          severity: HIGH,CRITICAL
+          exit-code: '1'
